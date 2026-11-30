@@ -57,7 +57,14 @@ class Formatters {
     this.clockDate = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' });
     this.dayHead = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });
     this.weekday = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' });
+    this.dayShort = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
     this.monthYear = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' });
+  }
+
+  shortDay(isoDate) {
+    const parts = Object.fromEntries(
+      this.dayShort.formatToParts(new Date(`${isoDate}T12:00:00Z`)).map((p) => [p.type, p.value]));
+    return `${parts.weekday} ${parts.day}`.toUpperCase();
   }
 
   calendarDay(isoDate) {
@@ -270,6 +277,62 @@ class MountainSlide {
   durationMs() { return this.cfg.seconds * 1000; }
 }
 
+// Tiers follow the rounded number on screen, so a 0.7" day shown as 1" is coloured as 1".
+function snowTier(raw) {
+  if (raw == null) return 'snow-none';
+  const inches = Math.round(raw);
+  if (inches >= 6) return 'snow-deep';
+  if (inches >= 3) return 'snow-good';
+  if (inches >= 1) return 'snow-some';
+  return 'snow-none';
+}
+
+function totalTier(raw) {
+  const inches = Math.round(raw);
+  if (inches >= 12) return 'snow-deep';
+  if (inches >= 6) return 'snow-good';
+  if (inches >= 2) return 'snow-some';
+  return 'snow-none';
+}
+
+function snowIn(inches) {
+  return inches == null ? '--' : (inches > 0 && inches < 0.5 ? 'T' : `${Math.round(inches)}"`);
+}
+
+class SnowSlide {
+  constructor(cfg, ctx) { this.cfg = cfg; this.ctx = ctx; }
+
+  titles() { return ['Snow', 'Forecast']; }
+
+  async prepare(root) {
+    const data = await getJson(`api/snow?days=${this.cfg.days}`);
+    const dates = data.resorts.length ? data.resorts[0].days.map((d) => d.date) : [];
+    const head = el('div', { class: 'snow-head' },
+      el('span', { class: 'snow-name' }, 'Resort'),
+      ...dates.map((d, i) => el('span', { class: 'snow-day' }, i === 0 ? 'TODAY' : this.ctx.fmt.shortDay(d))),
+      el('span', { class: 'snow-day snow-total' }, 'Total'));
+    const rows = data.resorts.map((r) => {
+      const total = r.days.reduce((sum, d) => sum + (d.median || 0), 0);
+      return el('div', { class: 'snow-row' },
+        el('span', { class: 'snow-name' }, r.name, el('span', { class: 'mtn-elev' }, `${r.elevation_ft.toLocaleString('en-US')} ft`)),
+        ...r.days.map((d) => el('span', { class: `snow-day ${snowTier(d.median)}` },
+          el('span', { class: 'snow-big' }, snowIn(d.median)),
+          el('span', { class: 'snow-small' },
+            d.high == null || d.high < 1 ? '' : `${Math.round(d.low)}-${Math.round(d.high)}`,
+            d.ens_prob_3in == null || d.ens_prob_3in === 0 ? '' : ` ${Math.round(d.ens_prob_3in * 100)}%`))),
+        el('span', { class: `snow-day snow-total ${totalTier(total)}` }, el('span', { class: 'snow-big' }, snowIn(total))));
+    });
+    root.append(el('div', { class: 'body' }, el('div', { class: 'blue-box' },
+      head, ...rows,
+      el('div', { class: 'mtn-foot' },
+        'Big: median of ECMWF, GFS, GEM, ICON  /  Small: model range, ens. odds of 3"+  /  Open-Meteo'))));
+  }
+
+  start() {}
+
+  durationMs() { return this.cfg.seconds * 1000; }
+}
+
 class Ws4kpSlide {
   constructor(cfg, ctx) { this.cfg = cfg; this.ctx = ctx; }
 
@@ -297,6 +360,7 @@ const SLIDE_TYPES = {
   ws4kp: Ws4kpSlide,
   cams: CamsSlide,
   mountain: MountainSlide,
+  snow: SnowSlide,
 };
 
 function minutesOfDay(hhmm) {
@@ -415,6 +479,10 @@ async function runCrawl(config, { fmt, quiet }) {
 
 async function prepareSlide(cfg, ctx) {
   const Type = SLIDE_TYPES[cfg.type];
+  if (!Type) {
+    console.warn(`unknown slide type ${cfg.type}`);
+    return null;
+  }
   const slide = new Type(cfg, ctx);
   const root = el('div', { class: 'slide' });
   if (slide.fullscreen && slide.fullscreen()) root.classList.add('fullscreen');

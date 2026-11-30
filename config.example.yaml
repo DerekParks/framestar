@@ -100,6 +100,13 @@ radar_maps:
     zoom: 7
     markers: [norman]
 
+# Resorts for the snow slide: Open-Meteo forecasts (ECMWF, GFS, GEM, ICON + ECMWF ensemble) at elevation_m.
+snow_resorts:
+  - {name: Winter Park, lat: 39.8868, lon: -105.7625, elevation_m: 3300}
+  - {name: Copper, lat: 39.5022, lon: -106.1497, elevation_m: 3400}
+  - {name: Steamboat, lat: 40.4572, lon: -106.8045, elevation_m: 3000}
+  - {name: A-Basin, lat: 39.6425, lon: -105.8719, elevation_m: 3600}
+
 slides:
   - type: calendar
     seconds: 30
@@ -127,6 +134,9 @@ slides:
       current-weather: "false"
   - type: mountain
     seconds: 20
+  - type: snow
+    seconds: 25
+    days: 7
   - type: cams
     count: 2
     seconds_each: 10

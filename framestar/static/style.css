@@ -288,6 +288,37 @@ html, body {
   color: #c8d0ff;
 }
 
+/* snow */
+.snow-head, .snow-row {
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+}
+
+.snow-head {
+  color: #ff0;
+  font-size: 24px;
+  padding-top: 20px;
+  padding-bottom: 10px;
+  border-bottom: 3px solid #264ca7;
+  margin-bottom: 6px;
+}
+
+.snow-row { font-size: 34px; height: 112px; }
+
+.snow-name { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 36px; }
+.snow-day { flex: 0 0 104px; text-align: center; }
+.snow-row .snow-day { height: 92px; margin: 0 2px; padding-top: 10px; box-sizing: border-box; }
+.snow-total { flex-basis: 120px; border-left: 3px solid #264ca7; }
+.snow-big { display: block; font-size: 40px; line-height: 44px; }
+.snow-small { display: block; font-family: "Star4000 Small", monospace; font-size: 20px; line-height: 26px; color: #c8d0ff; }
+
+.snow-none .snow-big { color: #8080ff; }
+.snow-some .snow-big { color: #8ffdfa; }
+.snow-good .snow-big { color: #ff0; }
+.snow-deep { background: #264ca7; }
+.snow-deep .snow-big { color: #fff; }
+
 /* photos */
 .photo {
   position: absolute;

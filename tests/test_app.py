@@ -21,11 +21,12 @@ def test_config_builds_ws4kp_src_for_requesting_host(client):
     assert "kiosk=true" in src and "wide=true" in src
     assert "latLon=%7B%22lat%22%3A39.7392%2C%22lon%22%3A-104.9903%7D" in src
     assert "latLonQuery=Denver" in src
-    assert body["features"] == {"tempest": True, "calendar": True, "mountain": True}
+    assert body["features"] == {"tempest": True, "calendar": True, "mountain": True, "snow": True}
 
 
 def test_index_and_assets_served(client):
     assert "app.js" in client.get("/").text
+    assert client.get("/app.js").headers["cache-control"] == "no-cache", "a deploy must not leave a stale app.js"
     assert client.get("/fonts/Star4000.woff").status_code == 200
     assert client.get("/icons/Sunny.gif").status_code == 200
 
@@ -128,3 +129,8 @@ def test_ws4kp_src_pins_every_display(client):
         assert set(WS4KP_DISPLAYS) <= set(query)
     fraser = next(s for s in slides if s["name"] == "Fraser")
     assert parse_qs(urlsplit(fraser["src"]).query)["current-weather"] == ["false"]
+
+
+def test_snow_days_bounded(client):
+    assert client.get("/api/snow?days=0").status_code == 422
+    assert client.get("/api/snow?days=16").status_code == 422

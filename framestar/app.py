@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
-from framestar import calendar, cams, radar, snotel, tempest
+from framestar import calendar, cams, radar, snotel, snow, tempest
 from framestar.cache import TtlCache
 from framestar.config import Config, Ws4kpSlide, load_config
 from framestar.imaging import fill_frame
@@ -73,6 +73,7 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
     radar_frame_cache: TtlCache[bytes] = TtlCache(3 * 3600, max_entries=_radar_frame_capacity(config))
     cam_source_cache: TtlCache[str] = TtlCache(3600)
     snotel_cache: TtlCache[dict] = TtlCache(900)
+    snow_cache: TtlCache[dict] = TtlCache(3600, max_stale=6 * 3600)
     cam_image_cache: TtlCache[bytes] = TtlCache(240, max_entries=max(1, len(config.cams)), max_stale=1800)
     cam_rotation = itertools.cycle(range(len(config.cams))) if config.cams else None
 
@@ -92,6 +93,7 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
                 "tempest": config.tempest is not None,
                 "calendar": bool(config.calendars),
                 "mountain": bool(config.snotel),
+                "snow": bool(config.snow_resorts),
             },
             "quiet_hours": (
                 {"start": config.quiet_hours.start.strftime("%H:%M"), "end": config.quiet_hours.end.strftime("%H:%M")}
@@ -175,6 +177,16 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
             "report", lambda: snotel.report(app.state.client, config.snotel, datetime.now(UTC))
         )
 
+    @app.get("/api/snow")
+    async def get_snow(days: Annotated[int, Query(ge=1, le=snow.MAX_DAYS)] = 7) -> dict:
+        if not config.snow_resorts:
+            raise HTTPException(404, "no snow resorts configured")
+        today = datetime.now(config.tz).date()
+        return await snow_cache.get(
+            (days, today),
+            lambda: snow.report(app.state.client, config.snow_resorts, config.timezone, today, days),
+        )
+
     @app.get("/api/cams")
     async def get_cams(count: int = 2) -> dict:
         if cam_rotation is None:
@@ -202,8 +214,17 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
         jpeg = await cam_image_cache.get(index, load)
         return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    app.mount("/", RevalidatingStaticFiles(directory=STATIC_DIR, html=True), name="static")
     return app
+
+
+class RevalidatingStaticFiles(StaticFiles):
+    """Make browsers check the ETag on every load, so the frame can't run a stale app.js after a deploy."""
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers.setdefault("Cache-Control", "no-cache")
+        return response
 
 
 def _radar_frame_capacity(config: Config) -> int:

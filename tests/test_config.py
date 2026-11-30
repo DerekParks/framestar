@@ -116,3 +116,15 @@ def test_load_config_rejects_unset_env_var(tmp_path, monkeypatch, example_dict):
 
     with pytest.raises(KeyError, match="FRAMESTAR_MISSING"):
         load_config(path)
+
+
+def test_snow_slide_requires_resorts(example_dict):
+    del example_dict["snow_resorts"]
+    with pytest.raises(ValidationError, match="snow_resorts"):
+        Config.model_validate(example_dict)
+
+
+def test_snow_slide_days_capped_at_ensemble_range(example_dict):
+    next(s for s in example_dict["slides"] if s["type"] == "snow")["days"] = 16
+    with pytest.raises(ValidationError):
+        Config.model_validate(example_dict)

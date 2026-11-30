@@ -70,6 +70,13 @@ class SnotelSite(BaseModel):
     triplet: str = Field(pattern=r"^\d+:[A-Z]{2}:SNTL$", description="NRCS station triplet, e.g. 335:CO:SNTL")
 
 
+class SnowResort(BaseModel):
+    name: str
+    lat: float
+    lon: float
+    elevation_m: int = Field(description="Elevation to forecast for, e.g. the upper mountain; Open-Meteo downscales to it")
+
+
 class QuietHours(BaseModel):
     start: time
     end: time
@@ -126,6 +133,12 @@ class MountainSlide(BaseModel):
     seconds: int = 20
 
 
+class SnowSlide(BaseModel):
+    type: Literal["snow"]
+    seconds: int = 20
+    days: int = Field(7, ge=1, le=15, description="Days to show, starting today; the ensemble stops at 15")
+
+
 class CamsSlide(BaseModel):
     type: Literal["cams"]
     count: int = Field(2, ge=1)
@@ -133,7 +146,7 @@ class CamsSlide(BaseModel):
 
 
 Slide = Annotated[
-    CalendarSlide | Ws4kpSlide | TempestSlide | PhotosSlide | RadarSlide | CamsSlide | MountainSlide,
+    CalendarSlide | Ws4kpSlide | TempestSlide | PhotosSlide | RadarSlide | CamsSlide | MountainSlide | SnowSlide,
     Field(discriminator="type"),
 ]
 
@@ -156,6 +169,7 @@ class Config(BaseModel):
     radar_maps: dict[str, RadarMap] = Field(default_factory=dict)
     cams: list[Cam] = Field(default_factory=list)
     snotel: list[SnotelSite] = Field(default_factory=list)
+    snow_resorts: list[SnowResort] = Field(default_factory=list)
     quiet_hours: QuietHours | None = Field(None, description="Local times the display goes dark, e.g. 22:00 to 07:00")
     slides: list[Slide]
 
@@ -189,6 +203,8 @@ class Config(BaseModel):
                     raise ValueError("cams slide needs at least one cam")
                 case MountainSlide() if not self.snotel:
                     raise ValueError("mountain slide needs at least one snotel site")
+                case SnowSlide() if not self.snow_resorts:
+                    raise ValueError("snow slide needs at least one snow_resorts entry")
         for radar in self.radar_maps.values():
             unknown = set(radar.markers) - set(self.locations)
             if unknown:

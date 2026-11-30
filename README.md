@@ -9,6 +9,7 @@ A WeatherStar 4000 style kiosk for a hacked Android photo frame. It cycles throu
 - **radar**: an animated hour of NEXRAD composite radar, rendered on the server into a single JPEG per frame
 - **cams**: still frames from webcams (direct images, YouTube live, camstreamer embeds)
 - **mountain**: NRCS SNOTEL temperature, snow depth and new snow for a list of sites
+- **snow**: next-week snowfall per resort from Open-Meteo (ECMWF, GFS, GEM, ICON median plus ECMWF ensemble odds)
 
 From `quiet_hours` start to end the screen goes dark; otherwise Android's auto-brightness handles dimming,
 with the curve raised during device setup (`screen_auto_brightness_adj` below).
