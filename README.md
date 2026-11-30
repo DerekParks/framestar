@@ -89,6 +89,31 @@ framestar formats its own times in the configured `timezone`, but ws4kp uses the
 The front end is plain ES2020 and CSS with no build step. It avoids what WebView 106 lacks:
 `:has()`, CSS nesting, `color-mix()`, `oklch()` and 4/8-digit hex colours.
 
+## The frame (Skylight Calendar, Rockchip D156)
+
+This unit is a Rockchip RK356x (`ro.product.model=D156`) on Android 12, skylightOS build `20250311`. It is a
+`user` build (`ro.debuggable=0`), so `adb root` does not work, but nothing here needs root. Little of the
+PF1007L section above applies: no WebView swap (it ships WebView 95), and the SSID map doesn't work.
+
+ADB is off out of the box and USB comes up as MTP only. Turn it on from the frame with a USB keyboard on the
+OTG port: Win+N for the shade, Settings, tap *Build number* 7 times, then *Developer options*. Wireless
+debugging needs a one-time `adb pair <ip>:<port> <code>` and turns itself off whenever Wi-Fi drops; USB
+debugging is the more reliable way in.
+
+```sh
+ADB_SERIAL=<name from adb devices> FRAMESTAR_URL=http://192.168.1.25:8090/ device/skylight-setup.sh --dry-run
+ADB_SERIAL=... FRAMESTAR_URL=... device/skylight-setup.sh      # snapshot, disable Skylight, install kiosk
+ADB_SERIAL=... device/skylight-setup.sh --restore              # put Skylight back
+```
+
+The script disables `com.skylight` and `skylight.watchdog` (leaving `skylight.keyboard`), installs the
+kiosk as home, sets the timezone (it ships on GMT) and a 1-minute screen timeout (it ships on "never",
+which would leave the panel lit through quiet hours), and sends the server URL as a VIEW intent.
+
+- The kiosk's SSID map is dead here: Android 8.1+ hides the SSID from apps without location permission,
+  so it reads `<unknown ssid>` and uses the last VIEW URL.
+- The quiet-hours wake alarm works on Android 12: tested, the panel came back on and the kiosk refocused.
+
 ## Deployment
 
 Production runs on `aquabats` (ports 8000/8080), on the same LAN as the frame, as the `framestar`
