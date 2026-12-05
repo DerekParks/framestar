@@ -135,6 +135,7 @@ To repoint it by hand from anywhere through the jump host:
 
 ```sh
 device/repoint-frame.sh                      # defaults: JUMP=aquabats SUBNET=10.0.0 URL=http://10.0.0.117:8000/
+device/repoint-frame.sh --tunnel             # hold adb -s localhost:15555 open for any command
 ```
 
 It scans the subnet for ADB, tunnels to each answer over SSH, confirms `ro.es_frame.product=PF1007L`,
@@ -149,7 +150,9 @@ existing ones first.
 - The kiosk renders in software: the frame's Mali-400 fails some WebView 106 GPU shaders.
 - YAML reads an unquoted `22:00` as the number 1320, so quote clock times.
 - Calendar text is stripped of emoji; Star4000 has none and the fallback blanked the slide.
-- Never `stop adbd` from `adb shell` on the frame; use `adb tcpip 5555`. Its IP changes every boot.
+- Never `stop adbd` from `adb shell` on the frame; use `adb tcpip 5555`. `adb shell setprop persist.adb.tcp.port 5555`
+  keeps network ADB on across reboots (set Dec 2026). Its IP changes every boot because its Wi-Fi MAC
+  changes too, so a DHCP reservation can't pin it. Network ADB has no key check (`ro.adb.secure=0`).
 - The frame has no RTC battery and boots at 1970. Android tries NTP three times, a minute apart, then waits a
   day, so the kiosk toggles automatic time until the clock is set. That needs the `pm grant` above.
 
