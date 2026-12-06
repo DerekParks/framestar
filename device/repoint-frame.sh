@@ -14,7 +14,7 @@ LOCAL_PORT=${LOCAL_PORT:-15555}
 die() { echo "ABORT: $*" >&2; exit 1; }
 
 echo "scanning $SUBNET.0/24 from $JUMP for ADB on 5555..."
-mapfile -t candidates < <(ssh "$JUMP" "for i in \$(seq 1 254); do (timeout 1 bash -c '</dev/tcp/$SUBNET.'\$i'/5555' 2>/dev/null && echo $SUBNET.\$i) & done; wait")
+mapfile -t candidates < <(ssh "$JUMP" "for i in \$(seq 1 254); do (timeout 3 bash -c '</dev/tcp/$SUBNET.'\$i'/5555' 2>/dev/null && echo $SUBNET.\$i) & done; wait")
 (( ${#candidates[@]} )) || die "nothing on $SUBNET.0/24 answers on 5555; is the frame on Wi-Fi?"
 
 adb disconnect >/dev/null 2>&1 || true
