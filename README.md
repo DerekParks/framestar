@@ -102,7 +102,7 @@ debugging needs a one-time `adb pair <ip>:<port> <code>` and turns itself off wh
 debugging is the more reliable way in.
 
 ```sh
-ADB_SERIAL=<name from adb devices> FRAMESTAR_URL=http://192.168.1.25:8090/ device/skylight-setup.sh --dry-run
+ADB_SERIAL=<name from adb devices> FRAMESTAR_URL=http://192.168.1.6:8070/ device/skylight-setup.sh --dry-run
 ADB_SERIAL=... FRAMESTAR_URL=... device/skylight-setup.sh      # snapshot, disable Skylight, install kiosk
 ADB_SERIAL=... device/skylight-setup.sh --restore              # put Skylight back
 ```
@@ -123,7 +123,7 @@ pulls it and holds a `config.yaml` whose secrets are `${VAR}` references. frames
 in any config string from its environment, and refuses to start if one is unset.
 
 The kiosk picks its server by Wi-Fi network name, checked at launch and on every network change.
-Build the map in with `FRAMESTAR_SSID_URLS="BoomerSooner=http://192.168.1.25:8090/;irish=http://10.0.0.117:8000/"`
+Build the map in with `FRAMESTAR_SSID_URLS="BoomerSooner=http://192.168.1.6:8070/;irish=http://10.0.0.117:8000/"`
 or replace it on the device without a rebuild:
 
 ```sh
