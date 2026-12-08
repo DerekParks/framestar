@@ -36,8 +36,8 @@
       head.append(title, el('span', null,
         data.run ? `10–90% range · run ${runFmt.format(new Date(data.run))}` : 'Open-Meteo'));
       const days = el('div', 'fc-days');
-      // Bars share one scale: an inch of water fills them, or the wettest day if wetter.
-      const scale = Math.max(1, ...data.days.map((d) => d.precip_in || 0));
+      // Bars share one scale: half an inch of water fills them, or the wettest day if wetter.
+      const scale = Math.max(0.5, ...data.days.map((d) => d.precip_in || 0));
       data.days.forEach((d, k) => {
         const col = el('div', 'fc-day');
         col.append(el('div', 'fc-dow', k === 0 ? 'Today' : dow.format(new Date(d.date))));
@@ -45,11 +45,11 @@
         if (d.high_p90_f != null) col.append(el('div', 'fc-range', `${d.low_p10_f}–${d.high_p90_f}°`));
         const bar = el('div', 'fc-bar');
         const fill = el('div', d.snow_in >= 0.5 ? 'snow' : '');
-        fill.style.height = `${Math.min(100, 100 * (d.precip_in || 0) / scale)}%`;
+        fill.style.width = `${Math.min(100, 100 * (d.precip_in || 0) / scale)}%`;
         bar.append(fill);
-        col.append(bar);
         if (d.snow_in >= 0.5) col.append(el('div', 'fc-amt snow', `${Math.round(d.snow_in)}" ❄`));
         else col.append(el('div', 'fc-amt', d.precip_in >= 0.01 ? inches(d.precip_in) : ''));
+        col.append(bar);
         days.append(col);
       });
       root.append(head, days);

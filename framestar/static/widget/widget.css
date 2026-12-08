@@ -15,16 +15,15 @@ html, body { margin: 0; height: 100%; background: transparent; color: #e2e8f0;
 .fc { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 4px 2px; }
 .fc-head { display: flex; justify-content: space-between; color: #94a3b8; font-size: 12px; padding: 0 4px 6px; }
 .fc-head b { color: #e2e8f0; font-weight: 600; }
-.fc-days { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; min-height: 0; }
-.fc-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0;
+.fc-days { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; min-height: 0; }
+.fc-day { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 5px;
   border-radius: 6px; background: rgba(51, 65, 85, 0.45); min-width: 0; }
 .fc-dow { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .fc-hi { font-size: 17px; font-weight: 600; color: #fdba74; }
 .fc-lo { font-size: 14px; color: #93c5fd; }
 .fc-range { font-size: 10px; color: #94a3b8; white-space: nowrap; }
-.fc-bar { flex: 1; width: 8px; min-height: 12px; display: flex; flex-direction: column-reverse;
-  background: rgba(15, 23, 42, 0.6); border-radius: 4px; overflow: hidden; }
-.fc-bar div { background: #38bdf8; }
+.fc-bar { width: 78%; height: 4px; margin-top: auto; background: rgba(15, 23, 42, 0.7); border-radius: 2px; overflow: hidden; }
+.fc-bar div { height: 100%; background: #38bdf8; }
 .fc-bar div.snow { background: #e0f2fe; }
-.fc-amt { font-size: 11px; color: #7dd3fc; white-space: nowrap; }
+.fc-amt { min-height: 14px; font-size: 11px; color: #7dd3fc; white-space: nowrap; }
 .fc-amt.snow { color: #f0f9ff; }
