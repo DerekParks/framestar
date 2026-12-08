@@ -6,6 +6,7 @@ services:
       - "${FRAMESTAR_PORT:-8000}:8000"
     volumes:
       - ./config.yaml:/config/config.yaml:ro
+      # - ./weathernext-sa.json:/config/weathernext-sa.json:ro   # if config.yaml sets weathernext.credentials
 
   ws4kp:
     build:

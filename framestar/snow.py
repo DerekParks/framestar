@@ -1,17 +1,22 @@
 """Daily snowfall forecasts per resort from Open-Meteo: four deterministic models plus the ECMWF ensemble.
 
-Mirrors fetch_pow.py behind the snow dashboard, so the frame and the dashboard agree.
+Mirrors fetch_pow.py behind the snow dashboard, so the frame and the dashboard agree. WeatherNext, when
+configured, joins the deterministic models as a fifth (see weathernext.py).
 """
 
 from __future__ import annotations
 
 import asyncio
+import logging
 import statistics
-from datetime import date
+from datetime import date, datetime
 
 import httpx
 
 from framestar.config import SnowResort
+from framestar.weathernext import Source as WeatherNextSource
+
+log = logging.getLogger(__name__)
 
 FORECAST = "https://api.open-meteo.com/v1/forecast"
 ENSEMBLE = "https://ensemble-api.open-meteo.com/v1/ensemble"
@@ -19,6 +24,7 @@ MODELS = {"ecmwf": "ecmwf_ifs025", "gfs": "gfs_seamless", "gem": "gem_seamless",
 ENSEMBLE_MODEL = "ecmwf_ifs025"
 CM_PER_IN = 2.54
 FT_PER_M = 3.28084
+WEATHERNEXT = "wnext"
 MAX_DAYS = 15  # the ensemble API stops at 15 days
 
 
@@ -37,8 +43,18 @@ def _ensemble_days(hourly: dict) -> dict[str, list[float]]:
     return {d: [cm / CM_PER_IN for cm in totals] for d, totals in days.items()}
 
 
-def summarize(resort: SnowResort, deterministic: dict, ensemble: dict, today: date, days: int) -> dict:
-    """One resort's next `days` days: each model, their median and range, and ensemble odds."""
+def summarize(
+    resort: SnowResort,
+    deterministic: dict,
+    ensemble: dict,
+    today: date,
+    days: int,
+    extra: dict[str, dict[str, float]] | None = None,
+) -> dict:
+    """One resort's next `days` days: each model, their median and range, and ensemble odds.
+
+    `extra` adds models from elsewhere: short name to {local date: inches}. A date it lacks counts as missing.
+    """
     daily = deterministic.get("daily", {})
     ens = _ensemble_days(ensemble.get("hourly", {}))
     out = []
@@ -48,6 +64,7 @@ def summarize(resort: SnowResort, deterministic: dict, ensemble: dict, today: da
         if len(out) == days:
             break
         models = {short: _inches((daily.get(f"snowfall_sum_{m}") or [None] * (i + 1))[i]) for short, m in MODELS.items()}
+        models |= {short: by_day.get(day) for short, by_day in (extra or {}).items()}
         values = [v for v in models.values() if v is not None]
         entry = {
             "date": day,
@@ -87,10 +104,33 @@ async def _fetch(client: httpx.AsyncClient, resort: SnowResort, timezone: str) -
 
 
 async def report(
-    client: httpx.AsyncClient, resorts: list[SnowResort], timezone: str, today: date, days: int
+    client: httpx.AsyncClient,
+    resorts: list[SnowResort],
+    timezone: str,
+    today: date,
+    days: int,
+    weathernext: WeatherNextSource | None = None,
+    now: datetime | None = None,
 ) -> dict:
-    fetched = await asyncio.gather(*(_fetch(client, r, timezone) for r in resorts))
+    fetched = asyncio.gather(*(_fetch(client, r, timezone) for r in resorts))
+    if weathernext is None:
+        return {
+            "models": list(MODELS),
+            "resorts": [summarize(r, det, ens, today, days) for r, (det, ens) in zip(resorts, await fetched, strict=True)],
+        }
+    wn, open_meteo = await asyncio.gather(
+        weathernext.daily_snow(resorts, timezone, now or datetime.now().astimezone()), fetched, return_exceptions=True
+    )
+    if isinstance(open_meteo, BaseException):
+        raise open_meteo
+    if isinstance(wn, BaseException):
+        # The slide still works on Open-Meteo alone.
+        log.warning("WeatherNext unavailable: %r", wn)
+        wn = [{} for _ in resorts]
     return {
-        "models": list(MODELS),
-        "resorts": [summarize(r, det, ens, today, days) for r, (det, ens) in zip(resorts, fetched, strict=True)],
+        "models": [*MODELS, WEATHERNEXT],
+        "resorts": [
+            summarize(r, det, ens, today, days, extra={WEATHERNEXT: by_day})
+            for r, (det, ens), by_day in zip(resorts, open_meteo, wn, strict=True)
+        ],
     }

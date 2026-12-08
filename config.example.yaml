@@ -107,6 +107,13 @@ snow_resorts:
   - {name: Steamboat, lat: 40.4572, lon: -106.8045, elevation_m: 3000}
   - {name: A-Basin, lat: 39.6425, lon: -105.8719, elevation_m: 3600}
 
+# Optional: Google DeepMind WeatherNext 3 as a fifth model on the snow slide. Needs an approved
+# WeatherNext data request and a project subscribed to the BigQuery listing (see README).
+weathernext:
+  project: framestar-wx
+  credentials: /config/weathernext-sa.json   # omit to use Application Default Credentials
+  snow_ratio: 12
+
 slides:
   - type: calendar
     seconds: 30

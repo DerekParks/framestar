@@ -77,6 +77,19 @@ class SnowResort(BaseModel):
     elevation_m: int = Field(description="Elevation to forecast for, e.g. the upper mountain; Open-Meteo downscales to it")
 
 
+class WeatherNext(BaseModel):
+    """Google DeepMind WeatherNext 3 via BigQuery, added to the snow slide as a fifth model."""
+
+    project: str = Field(description="GCP project that subscribes to the WeatherNext 3 listing and pays for queries")
+    table: str = Field(
+        "weathernext_3.weathernext_3_0_0_0p1deg", description="Linked dataset and table in that project"
+    )
+    credentials: str | None = Field(
+        None, description="Service-account key file; Application Default Credentials when omitted"
+    )
+    snow_ratio: float = Field(12.0, gt=0, le=40, description="Snow-to-liquid ratio for turning precipitation into snow")
+
+
 class QuietHours(BaseModel):
     start: time
     end: time
@@ -170,6 +183,7 @@ class Config(BaseModel):
     cams: list[Cam] = Field(default_factory=list)
     snotel: list[SnotelSite] = Field(default_factory=list)
     snow_resorts: list[SnowResort] = Field(default_factory=list)
+    weathernext: WeatherNext | None = None
     quiet_hours: QuietHours | None = Field(None, description="Local times the display goes dark, e.g. 22:00 to 07:00")
     slides: list[Slide]
 

@@ -295,6 +295,8 @@ function totalTier(raw) {
   return 'snow-none';
 }
 
+const MODEL_NAMES = { wnext: 'WeatherNext' };
+
 function snowIn(inches) {
   return inches == null ? '--' : (inches > 0 && inches < 0.5 ? 'T' : `${Math.round(inches)}"`);
 }
@@ -325,7 +327,9 @@ class SnowSlide {
     root.append(el('div', { class: 'body' }, el('div', { class: 'blue-box' },
       head, ...rows,
       el('div', { class: 'mtn-foot' },
-        'Big: median of ECMWF, GFS, GEM, ICON  /  Small: model range, ens. odds of 3"+  /  Open-Meteo'))));
+        `Big: median of ${data.models.map((m) => MODEL_NAMES[m] || m.toUpperCase()).join('/')}  /  `
+        + 'Small: range, ens. 3"+ odds  /  Open-Meteo'
+        + (data.models.includes('wnext') ? ', Google DeepMind' : '')))));
   }
 
   start() {}

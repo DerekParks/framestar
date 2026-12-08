@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
-from framestar import calendar, cams, radar, snotel, snow, tempest
+from framestar import calendar, cams, radar, snotel, snow, tempest, weathernext
 from framestar.cache import TtlCache
 from framestar.config import Config, Ws4kpSlide, load_config
 from framestar.imaging import fill_frame
@@ -60,6 +60,9 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
         app.state.client = client or httpx.AsyncClient(timeout=20, headers={"User-Agent": USER_AGENT})
         app.state.radar = radar.RadarRenderer(app.state.client)
         app.state.immich = ImmichShare(app.state.client, config.immich) if config.immich else None
+        app.state.weathernext = (
+            weathernext.Source(app.state.client, config.weathernext) if config.weathernext else None
+        )
         yield
         if owned:
             await app.state.client.aclose()
@@ -184,7 +187,9 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
         today = datetime.now(config.tz).date()
         return await snow_cache.get(
             (days, today),
-            lambda: snow.report(app.state.client, config.snow_resorts, config.timezone, today, days),
+            lambda: snow.report(
+                app.state.client, config.snow_resorts, config.timezone, today, days, app.state.weathernext
+            ),
         )
 
     @app.get("/api/cams")

@@ -9,7 +9,8 @@ A WeatherStar 4000 style kiosk for a hacked Android photo frame. It cycles throu
 - **radar**: an animated hour of NEXRAD composite radar, rendered on the server into a single JPEG per frame
 - **cams**: still frames from webcams (direct images, YouTube live, camstreamer embeds)
 - **mountain**: NRCS SNOTEL temperature, snow depth and new snow for a list of sites
-- **snow**: next-week snowfall per resort from Open-Meteo (ECMWF, GFS, GEM, ICON median plus ECMWF ensemble odds)
+- **snow**: next-week snowfall per resort from Open-Meteo (ECMWF, GFS, GEM, ICON median plus ECMWF ensemble odds),
+  optionally with Google DeepMind's WeatherNext 3 as a fifth model
 
 From `quiet_hours` start to end the screen goes dark; otherwise Android's auto-brightness handles dimming,
 with the curve raised during device setup (`screen_auto_brightness_adj` below).
@@ -45,6 +46,32 @@ Debug params: `?start=3` starts at slide 3, and `?hold` stays on the first slide
 | Google Calendar | Calendar settings → *Integrate calendar* → **Secret address in iCal format**. You don't need to make the calendar public. |
 | Tempest | <https://tempestwx.com/settings/tokens> → create a token. The station ID is in your station's URL. |
 | Immich | Album → Share → *Create link*. Paste the whole `/share/<key>` or `/s/<slug>` URL, plus `password:` if the link has one. |
+| WeatherNext | See below. |
+
+### WeatherNext on the snow slide
+
+WeatherNext 3 is an experimental 64-member ensemble from Google DeepMind: 0.1°, hourly, 15 days, new 15-day
+runs at 00/06/12/18 UTC that reach BigQuery about 8 h later. Access needs an approved
+[data request](https://developers.google.com/weathernext/guides/access-forecast) for your Google account.
+Real-time data is under the GDM Real-Time Weather Forecasting Experimental Data Terms of Use.
+
+Setup used for production (personal account, project `framestar-wx`):
+
+1. Subscribe a project to the listing (Analytics Hub exchange `weathernext_19397e1bcb7`, listing
+   `weathernext_3_1a067c1e929` in `gcp-public-data-weathernext`, location `us`). That links the dataset
+   `framestar-wx.weathernext_3`.
+2. A service account in that project with `roles/bigquery.jobUser` and `roles/bigquery.dataViewer` can query
+   the linked tables; it doesn't need its own allowlisting. Mount its key and set `weathernext.credentials`.
+
+There is no snowfall field. `framestar/weathernext.py` turns the ensemble-mean 2 m temperature, dewpoint and
+hourly precipitation into snow: temperature lapsed at 6.5 K/km from the grid cell's mean terrain height to the
+resort's `elevation_m`, rain/snow split by the Jennings et al. (2018) temperature + humidity logistic model, and
+a fixed `snow_ratio` (default 12:1, the US climatology). Days the run only partly covers are left blank.
+
+One query reads all resorts for a run, about 25 MB, so hourly refreshes sit far inside BigQuery's free terabyte.
+Filter on the clustered `geography` column and a constant `init_time`: a subquery for the init time, or a
+filter on `geography_polygon`, makes BigQuery scan hundreds of GB. If BigQuery fails, the slide drops back to
+the four Open-Meteo models.
 
 ## The frame (Aimor = Allwinner PF1007L)
 
