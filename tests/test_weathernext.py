@@ -108,7 +108,10 @@ def bq_page(rows, **extra):
 
 def bq_rows(run: datetime, lat=39.9, lon=-105.8, hours=48, temp_k=263.15, precip_m=0.001):
     return [
-        [str(lat), str(lon), str(int((run + timedelta(hours=h)).timestamp())), str(temp_k), str(temp_k - 1), str(precip_m)]
+        [
+            str(lat), str(lon), str(int((run + timedelta(hours=h)).timestamp())),
+            str(temp_k), str(temp_k - 1), str(precip_m), str(temp_k - 3), str(temp_k + 3),
+        ]
         for h in range(1, hours + 1)
     ]
 
@@ -241,3 +244,12 @@ def test_report_survives_weathernext_failure():
     assert body["models"][-1] == "wnext"
     assert body["resorts"][0]["days"][0]["models"]["wnext"] is None
     assert body["resorts"][0]["days"][0]["median"] == 1.0
+
+
+def test_parse_key_accepts_json_or_base64():
+    import base64
+
+    key = {"type": "service_account", "private_key": "-----BEGIN\nabc\n-----END\n"}
+    text = json.dumps(key)
+    assert weathernext.parse_key(text) == key
+    assert weathernext.parse_key(base64.b64encode(text.encode()).decode()) == key

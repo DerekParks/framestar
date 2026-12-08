@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
-from framestar import calendar, cams, radar, snotel, snow, tempest, weathernext
+from framestar import calendar, cams, forecast, radar, snotel, snow, tempest, weathernext
 from framestar.cache import TtlCache
 from framestar.config import Config, Ws4kpSlide, load_config
 from framestar.imaging import fill_frame
@@ -77,6 +77,7 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
     cam_source_cache: TtlCache[str] = TtlCache(3600)
     snotel_cache: TtlCache[dict] = TtlCache(900)
     snow_cache: TtlCache[dict] = TtlCache(3600, max_stale=6 * 3600)
+    forecast_cache: TtlCache[dict] = TtlCache(1800, max_stale=6 * 3600)
     cam_image_cache: TtlCache[bytes] = TtlCache(240, max_entries=max(1, len(config.cams)), max_stale=1800)
     cam_rotation = itertools.cycle(range(len(config.cams))) if config.cams else None
 
@@ -191,6 +192,32 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
                 app.state.client, config.snow_resorts, config.timezone, today, days, app.state.weathernext
             ),
         )
+
+    @app.get("/api/forecast/{model}")
+    async def get_forecast(
+        model: str, location: str | None = None, days: Annotated[int, Query(ge=1, le=10)] = 7
+    ) -> dict:
+        """Daily point forecast for the homepage widgets; location defaults to the first configured one."""
+        if model not in forecast.MODELS:
+            raise HTTPException(404, "unknown model")
+        key = location or next(iter(config.locations), None)
+        if key not in config.locations:
+            raise HTTPException(404, "unknown location")
+        if model == "wnext" and app.state.weathernext is None:
+            raise HTTPException(404, "weathernext is not configured")
+        place = config.locations[key]
+        today = datetime.now(config.tz).date()
+
+        async def load() -> dict:
+            if model == "gfs":
+                body = await forecast.gfs(app.state.client, place, config.timezone, today, days)
+            else:
+                body = await forecast.weathernext(
+                    app.state.weathernext, place, config.timezone, today, days, datetime.now(UTC)
+                )
+            return body | {"location": place.name}
+
+        return await forecast_cache.get((model, key, days, today), load)
 
     @app.get("/api/cams")
     async def get_cams(count: int = 2) -> dict:

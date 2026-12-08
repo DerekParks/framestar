@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar</title>
+  <link rel="stylesheet" href="widget.css">
+</head>
+<body>
+  <div class="radar" id="radar"><div class="stamp" id="stamp"></div></div>
+  <script type="module">
+    // The last hour of radar, looped. ?map=<radar_maps key>.
+    const map = new URLSearchParams(location.search).get('map') || 'front_range';
+    const box = document.getElementById('radar');
+    const stamp = document.getElementById('stamp');
+    const fmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+    let frames = [];
+    let i = 0;
+
+    async function load() {
+      const response = await fetch(`../api/radar/${encodeURIComponent(map)}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`radar ${map}: ${response.status}`);
+      const data = await response.json();
+      const fresh = data.frames.map((f) => {
+        const img = new Image();
+        img.src = `..${f.url}`;
+        img.alt = '';
+        return { img, time: new Date(f.time) };
+      });
+      await Promise.all(fresh.map((f) => f.img.decode().catch(() => {})));
+      for (const f of frames) f.img.remove();
+      frames = fresh.filter((f) => f.img.naturalWidth);
+      for (const f of frames) box.insertBefore(f.img, stamp);
+      i = 0;
+    }
+
+    function tick() {
+      if (!frames.length) return;
+      frames.forEach((f, k) => f.img.classList.toggle('on', k === i));
+      stamp.textContent = fmt.format(frames[i].time);
+      stamp.classList.toggle('latest', i === frames.length - 1);
+      const last = i === frames.length - 1;
+      i = (i + 1) % frames.length;
+      setTimeout(tick, last ? 2000 : 250);
+    }
+
+    load().then(tick).catch((e) => { box.innerHTML = `<div class="err">${e.message}</div>`; });
+    setInterval(() => load().catch(() => {}), 5 * 60 * 1000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forecast</title>
+  <link rel="stylesheet" href="widget.css">
+</head>
+<body>
+  <div class="fc" id="fc"></div>
+  <script type="module">
+    // ?model=gfs|wnext&location=<locations key>&days=7
+    const q = new URLSearchParams(location.search);
+    const model = q.get('model') || 'gfs';
+    const params = new URLSearchParams({ days: q.get('days') || '7' });
+    if (q.get('location')) params.set('location', q.get('location'));
+    const root = document.getElementById('fc');
+    const dow = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+    const runFmt = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric' });
+
+    function el(tag, cls, text) {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    const num = (v) => (v == null ? '--' : `${v}°`);
+    const inches = (v) => (v >= 0.995 ? v.toFixed(1) : v.toFixed(2).replace(/^0/, '')) + '"';
+
+    function render(data) {
+      root.replaceChildren();
+      const head = el('div', 'fc-head');
+      const title = el('span');
+      title.append(el('b', null, data.name), ` · ${data.location}`);
+      head.append(title, el('span', null,
+        data.run ? `10–90% range · run ${runFmt.format(new Date(data.run))}` : 'Open-Meteo'));
+      const days = el('div', 'fc-days');
+      // Bars share one scale: an inch of water fills them, or the wettest day if wetter.
+      const scale = Math.max(1, ...data.days.map((d) => d.precip_in || 0));
+      data.days.forEach((d, k) => {
+        const col = el('div', 'fc-day');
+        col.append(el('div', 'fc-dow', k === 0 ? 'Today' : dow.format(new Date(d.date))));
+        col.append(el('div', 'fc-hi', num(d.high_f)), el('div', 'fc-lo', num(d.low_f)));
+        if (d.high_p90_f != null) col.append(el('div', 'fc-range', `${d.low_p10_f}–${d.high_p90_f}°`));
+        const bar = el('div', 'fc-bar');
+        const fill = el('div', d.snow_in >= 0.5 ? 'snow' : '');
+        fill.style.height = `${Math.min(100, 100 * (d.precip_in || 0) / scale)}%`;
+        bar.append(fill);
+        col.append(bar);
+        if (d.snow_in >= 0.5) col.append(el('div', 'fc-amt snow', `${Math.round(d.snow_in)}" ❄`));
+        else col.append(el('div', 'fc-amt', d.precip_in >= 0.01 ? inches(d.precip_in) : ''));
+        days.append(col);
+      });
+      root.append(head, days);
+    }
+
+    async function load() {
+      const response = await fetch(`../api/forecast/${encodeURIComponent(model)}?${params}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${model}: ${response.status}`);
+      render(await response.json());
+    }
+
+    load().catch((e) => { root.replaceChildren(el('div', 'err', e.message)); });
+    setInterval(() => load().catch(() => {}), 30 * 60 * 1000);
+  </script>
+</body>
+</html>

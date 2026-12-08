@@ -73,6 +73,19 @@ Filter on the clustered `geography` column and a constant `init_time`: a subquer
 filter on `geography_polygon`, makes BigQuery scan hundreds of GB. If BigQuery fails, the slide drops back to
 the four Open-Meteo models.
 
+### Dashboard widgets
+
+Small pages for a dashboard's iframe tiles (the homelab's gethomepage), transparent and sized to their frame:
+
+| Page | Shows |
+| --- | --- |
+| `/widget/radar.html?map=front_range` | The last hour of radar from `radar_maps`, looped |
+| `/widget/forecast.html?model=gfs` | 7-day high, low and precipitation from GFS (Open-Meteo) |
+| `/widget/forecast.html?model=wnext` | The same from WeatherNext, with the ensemble's 10–90% temperature range |
+
+`&location=<key>` picks a `locations` entry (default: the first) and `&days=` the length. The data is
+`/api/forecast/{gfs,wnext}`. A page served over HTTPS can only frame these over HTTPS.
+
 ## The frame (Aimor = Allwinner PF1007L)
 
 Background is in Wes Bos's [PF1007L notes](https://github.com/wesbos/photo-frame-dashboard/blob/main/docs/pf1007l-start-here.md).

@@ -85,7 +85,10 @@ class WeatherNext(BaseModel):
         "weathernext_3.weathernext_3_0_0_0p1deg", description="Linked dataset and table in that project"
     )
     credentials: str | None = Field(
-        None, description="Service-account key file; Application Default Credentials when omitted"
+        None, description="Service-account key file; Application Default Credentials when neither is set"
+    )
+    credentials_json: str | None = Field(
+        None, description="Service-account key itself, as JSON or base64 JSON, e.g. ${FRAMESTAR_WEATHERNEXT_KEY}"
     )
     snow_ratio: float = Field(12.0, gt=0, le=40, description="Snow-to-liquid ratio for turning precipitation into snow")
 
