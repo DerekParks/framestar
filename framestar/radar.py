@@ -16,6 +16,12 @@ LATEST_N0Q = "https://mesonet.agron.iastate.edu/data/gis/images/4326/USCOMP/n0q_
 RADAR_TILE = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/ridge::USCOMP-N0Q-{stamp}/{z}/{x}/{y}.png"
 BASE_TILE = "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
 LABEL_TILE = "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+# HRRR forecast reflectivity: IEM keeps the latest run as one layer per forecast minute, 15-minute steps
+# out to 18 h, and a small JSON per minute saying which run and valid time that layer holds right now.
+HRRR_META = "https://mesonet.agron.iastate.edu/data/gis/images/4326/hrrr/refd_{minute:04d}.json"
+HRRR_TILE = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/hrrr::REFD-F{minute:04d}-0/{z}/{x}/{y}.png"
+FUTURE_STEP_MIN = 60
+FUTURE_MAX_MIN = 18 * 60
 FRAME_STEP = timedelta(minutes=5)
 FRAME_COUNT = 12
 STAMP_FORMAT = "%Y%m%d%H%M"
@@ -62,6 +68,10 @@ def frame_times(latest: datetime) -> list[datetime]:
     return [latest - FRAME_STEP * i for i in reversed(range(FRAME_COUNT))]
 
 
+def future_minutes(hours: int) -> list[int]:
+    return list(range(FUTURE_STEP_MIN, min(hours * 60, FUTURE_MAX_MIN) + 1, FUTURE_STEP_MIN))
+
+
 def parse_stamp(stamp: str) -> datetime:
     when = datetime.strptime(stamp, STAMP_FORMAT).replace(tzinfo=UTC)
     if when.minute % 5:
@@ -81,6 +91,12 @@ class RadarRenderer:
         response = await self._client.get(LATEST_N0Q)
         response.raise_for_status()
         return datetime.fromisoformat(response.json()["meta"]["valid"].replace("Z", "+00:00"))
+
+    async def future_valid_time(self, minute: int) -> datetime:
+        """When the latest HRRR layer for this forecast minute is valid (each minute can lag a run)."""
+        response = await self._client.get(HRRR_META.format(minute=minute))
+        response.raise_for_status()
+        return datetime.fromisoformat(response.json()["model_forecast_utc"].replace("Z", "+00:00"))
 
     def viewport(self, radar: RadarMap) -> Viewport:
         return Viewport.centered(radar.lat, radar.lon, radar.zoom, self._width, self._height)
@@ -109,11 +125,19 @@ class RadarRenderer:
         return self._layers[cache_key]
 
     async def render(self, key: str, radar: RadarMap, markers: list[Location], when: datetime) -> bytes:
+        """An observed radar frame."""
+        return await self._compose(key, radar, markers, RADAR_TILE, stamp=when.strftime(STAMP_FORMAT))
+
+    async def render_future(self, key: str, radar: RadarMap, markers: list[Location], minute: int) -> bytes:
+        """The latest HRRR run's simulated reflectivity `minute` minutes ahead."""
+        return await self._compose(key, radar, markers, HRRR_TILE, minute=minute)
+
+    async def _compose(self, key: str, radar: RadarMap, markers: list[Location], echo_template: str, **extra) -> bytes:
         view = self.viewport(radar)
         base, labels, echoes = await asyncio.gather(
             self._static_layer(key, BASE_TILE, view),
             self._static_layer(key, LABEL_TILE, view),
-            self._layer(RADAR_TILE, view, stamp=when.strftime(STAMP_FORMAT)),
+            self._layer(echo_template, view, **extra),
         )
         frame = Image.new("RGBA", (view.width, view.height), (0, 0, 0, 255))
         frame.alpha_composite(base)

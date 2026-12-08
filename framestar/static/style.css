@@ -362,6 +362,8 @@ html, body {
   z-index: 2;
 }
 
+.radar-time.forecast { color: #8ffdfa; }
+
 .attribution {
   position: absolute;
   right: 16px;

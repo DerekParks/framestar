@@ -44,3 +44,10 @@ def test_parse_stamp():
         parse_stamp("202610111503")
     with pytest.raises(ValueError):
         parse_stamp("../../etc")
+
+
+def test_future_minutes_are_hourly_and_capped_at_18h():
+    from framestar.radar import future_minutes
+
+    assert future_minutes(3) == [60, 120, 180]
+    assert future_minutes(24)[-1] == 1080 and len(future_minutes(24)) == 18

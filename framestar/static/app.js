@@ -218,8 +218,14 @@ class RadarSlide {
   titles() { return [this.data ? this.data.name : 'Local', 'Radar']; }
 
   async prepare(root) {
-    const data = this.data = await getJson(`api/radar/${encodeURIComponent(this.cfg.map)}`);
-    const frames = await Promise.all(data.frames.map((f) => loadImage(f.url).then((img) => ({ img, time: f.time }), () => null)));
+    const map = encodeURIComponent(this.cfg.map);
+    const data = this.data = await getJson(`api/radar/${map}`);
+    // HRRR forecast frames follow the observed hour; a failed forecast fetch leaves just the observed loop.
+    const future = this.cfg.future_hours
+      ? await getJson(`api/radar/${map}/future?hours=${this.cfg.future_hours}`).then((d) => d.frames, () => [])
+      : [];
+    const frames = await Promise.all([...data.frames, ...future].map((f) => loadImage(f.url)
+      .then((img) => ({ img, time: f.time, forecast: !!f.forecast }), () => null)));
     this.frames = frames.filter(Boolean);
     if (!this.frames.length) throw new Error('no radar frames loaded');
     const body = el('div', { class: 'body' });
@@ -228,7 +234,9 @@ class RadarSlide {
       body.append(img);
     }
     this.label = el('div', { class: 'radar-time' });
-    body.append(this.label, el('div', { class: 'attribution' }, 'Radar: NWS via Iowa Environmental Mesonet / Map: Esri'));
+    const credit = future.length ? 'Radar: NWS, forecast: NOAA HRRR, via Iowa Environmental Mesonet / Map: Esri'
+      : 'Radar: NWS via Iowa Environmental Mesonet / Map: Esri';
+    body.append(this.label, el('div', { class: 'attribution' }, credit));
     root.append(body);
   }
 
@@ -236,10 +244,15 @@ class RadarSlide {
     let i = 0;
     const tick = () => {
       this.frames.forEach(({ img }, j) => img.classList.toggle('shown', i === j));
-      this.label.textContent = this.ctx.fmt.time.format(new Date(this.frames[i].time));
+      const frame = this.frames[i];
+      const when = this.ctx.fmt.time.format(new Date(frame.time));
+      this.label.textContent = frame.forecast ? `FCST ${when}` : when;
+      this.label.classList.toggle('forecast', frame.forecast);
+      // Hold on the last observed frame (now) and on the last frame of the loop.
       const last = i === this.frames.length - 1;
+      const now = !frame.forecast && this.frames[i + 1] && this.frames[i + 1].forecast;
       i = last ? 0 : i + 1;
-      this.timer = setTimeout(tick, last ? RADAR_HOLD_MS : RADAR_STEP_MS);
+      this.timer = setTimeout(tick, last || now ? RADAR_HOLD_MS : RADAR_STEP_MS);
     };
     tick();
   }

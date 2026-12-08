@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 import respx
@@ -134,3 +136,30 @@ def test_ws4kp_src_pins_every_display(client):
 def test_snow_days_bounded(client):
     assert client.get("/api/snow?days=0").status_code == 422
     assert client.get("/api/snow?days=16").status_code == 422
+
+
+@respx.mock
+def test_radar_future_frames_name_their_valid_time(client):
+    import re
+
+    def meta(request):
+        minute = int(re.search(r"refd_(\d{4})\.json", str(request.url)).group(1))
+        valid = init + timedelta(minutes=minute)
+        return httpx.Response(200, json={"model_forecast_utc": valid.strftime("%Y-%m-%dT%H:%M:%SZ")})
+
+    # A run that started 90 minutes ago: its first hour is already past and is skipped.
+    init = (datetime.now(UTC) - timedelta(minutes=90)).replace(second=0, microsecond=0)
+    respx.get(url__regex=r".*/hrrr/refd_\d{4}\.json").mock(side_effect=meta)
+    body = client.get("/api/radar/front_range/future?hours=3").json()
+    stamp = lambda m: (init + timedelta(minutes=m)).strftime("%Y%m%d%H%M")  # noqa: E731
+    assert [f["url"] for f in body["frames"]] == [
+        f"/api/radar/front_range/future/{m}/{stamp(m)}.jpg" for m in (120, 180, 240)
+    ]
+    assert all(f["forecast"] for f in body["frames"])
+
+
+def test_radar_future_validation(client):
+    assert client.get("/api/radar/nowhere/future").status_code == 404
+    assert client.get("/api/radar/front_range/future?hours=19").status_code == 422
+    assert client.get("/api/radar/front_range/future/45/202612081500.jpg").status_code == 400
+    assert client.get("/api/radar/front_range/future/1140/202612081500.jpg").status_code == 400

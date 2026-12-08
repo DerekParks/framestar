@@ -6,7 +6,8 @@ A WeatherStar 4000 style kiosk for a hacked Android photo frame. It cycles throu
 - **ws4kp**: a [WeatherStar 4000+](https://github.com/netbymatt/ws4kp) run for a location, labelled with the city
 - **tempest**: current conditions and a 5-day forecast from a WeatherFlow Tempest station
 - **photos**: a random handful from an Immich share link, composed on the server over a blurred fill
-- **radar**: an animated hour of NEXRAD composite radar, rendered on the server into a single JPEG per frame
+- **radar**: an animated hour of NEXRAD composite radar, rendered on the server into a single JPEG per frame,
+  optionally followed by `future_hours` of HRRR forecast reflectivity (labelled FCST)
 - **cams**: still frames from webcams (direct images, YouTube live, camstreamer embeds)
 - **mountain**: NRCS SNOTEL temperature, snow depth and new snow for a list of sites
 - **snow**: next-week snowfall per resort from Open-Meteo (ECMWF, GFS, GEM, ICON median plus ECMWF ensemble odds),
@@ -79,7 +80,7 @@ Small pages for a dashboard's iframe tiles (the homelab's gethomepage), transpar
 
 | Page | Shows |
 | --- | --- |
-| `/widget/radar.html?map=front_range` | The last hour of radar from `radar_maps`, looped |
+| `/widget/radar.html?map=front_range&future=6` | The last hour of radar from `radar_maps`, then 6 h of HRRR forecast, looped |
 | `/widget/forecast.html?model=gfs` | 7-day high, low and precipitation from GFS (Open-Meteo) |
 | `/widget/forecast.html?model=wnext` | The same from WeatherNext, with the ensemble's 10–90% temperature range |
 

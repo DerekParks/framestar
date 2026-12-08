@@ -74,6 +74,7 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
     photo_cache: TtlCache[Image] = TtlCache(3600, max_entries=24)
     radar_time_cache: TtlCache[datetime] = TtlCache(60)
     radar_frame_cache: TtlCache[bytes] = TtlCache(3 * 3600, max_entries=_radar_frame_capacity(config))
+    future_time_cache: TtlCache[datetime] = TtlCache(300)
     cam_source_cache: TtlCache[str] = TtlCache(3600)
     snotel_cache: TtlCache[dict] = TtlCache(900)
     snow_cache: TtlCache[dict] = TtlCache(3600, max_stale=6 * 3600)
@@ -155,6 +156,45 @@ def create_app(config: Config, client: httpx.AsyncClient | None = None) -> FastA
                 for t in radar.frame_times(latest)
             ],
         }
+
+    @app.get("/api/radar/{map_key}/future")
+    async def get_radar_future(map_key: str, hours: Annotated[int, Query(ge=1, le=18)] = 6) -> dict:
+        """HRRR forecast frames, hourly. Each URL names its valid time, so a new run gets new URLs."""
+        if map_key not in config.radar_maps:
+            raise HTTPException(404, "unknown radar map")
+        # A run reaches IEM an hour or two after it starts, so its first hours are already past: ask for
+        # a few extra and keep the next `hours` that are still ahead.
+        minutes = radar.future_minutes(hours + 3)
+        times = await asyncio.gather(
+            *(future_time_cache.get(m, lambda m=m: app.state.radar.future_valid_time(m)) for m in minutes)
+        )
+        now = datetime.now(UTC)
+        ahead = [(m, t) for m, t in zip(minutes, times, strict=True) if t > now][:hours]
+        return {
+            "name": config.radar_maps[map_key].name,
+            "frames": [
+                {
+                    "time": t.isoformat(),
+                    "forecast": True,
+                    "url": f"/api/radar/{map_key}/future/{m}/{t.strftime(radar.STAMP_FORMAT)}.jpg",
+                }
+                for m, t in ahead
+            ],
+        }
+
+    @app.get("/api/radar/{map_key}/future/{minute}/{stamp}.jpg")
+    async def get_radar_future_frame(map_key: str, minute: int, stamp: str) -> Response:
+        radar_map = config.radar_maps.get(map_key)
+        if radar_map is None:
+            raise HTTPException(404, "unknown radar map")
+        if minute not in radar.future_minutes(18):
+            raise HTTPException(400, "forecast minute must be a whole hour up to 18 h")
+        markers = [config.locations[k] for k in radar_map.markers]
+        # The tile layer is always the latest run; the stamp only keys the cache, so a new run re-renders.
+        jpeg = await radar_frame_cache.get(
+            ("future", map_key, minute, stamp), lambda: app.state.radar.render_future(map_key, radar_map, markers, minute)
+        )
+        return Response(jpeg, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
 
     @app.get("/api/radar/{map_key}/{stamp}.jpg")
     async def get_radar_frame(map_key: str, stamp: str) -> Response:
@@ -260,7 +300,8 @@ class RevalidatingStaticFiles(StaticFiles):
 
 
 def _radar_frame_capacity(config: Config) -> int:
-    return max(1, len(config.radar_maps)) * radar.FRAME_COUNT * 2
+    future = radar.FUTURE_MAX_MIN // radar.FUTURE_STEP_MIN
+    return max(1, len(config.radar_maps)) * (radar.FRAME_COUNT + future) * 2
 
 
 def app_from_env() -> FastAPI:

@@ -9,8 +9,10 @@
 <body>
   <div class="radar" id="radar"><div class="stamp" id="stamp"></div></div>
   <script type="module">
-    // The last hour of radar, looped. ?map=<radar_maps key>.
-    const map = new URLSearchParams(location.search).get('map') || 'front_range';
+    // The last hour of radar, then ?future=<hours> of HRRR forecast, looped. ?map=<radar_maps key>.
+    const q = new URLSearchParams(location.search);
+    const map = q.get('map') || 'front_range';
+    const futureHours = Number(q.get('future') || 0);
     const box = document.getElementById('radar');
     const stamp = document.getElementById('stamp');
     const fmt = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -18,14 +20,18 @@
     let i = 0;
 
     async function load() {
-      const response = await fetch(`../api/radar/${encodeURIComponent(map)}`, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`radar ${map}: ${response.status}`);
-      const data = await response.json();
-      const fresh = data.frames.map((f) => {
+      const get = async (path) => {
+        const response = await fetch(`../api/radar/${encodeURIComponent(map)}${path}`, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`radar ${map}: ${response.status}`);
+        return (await response.json()).frames;
+      };
+      const observed = await get('');
+      const future = futureHours ? await get(`/future?hours=${futureHours}`).catch(() => []) : [];
+      const fresh = [...observed, ...future].map((f) => {
         const img = new Image();
         img.src = `..${f.url}`;
         img.alt = '';
-        return { img, time: new Date(f.time) };
+        return { img, time: new Date(f.time), forecast: !!f.forecast };
       });
       await Promise.all(fresh.map((f) => f.img.decode().catch(() => {})));
       for (const f of frames) f.img.remove();
@@ -37,11 +43,14 @@
     function tick() {
       if (!frames.length) return;
       frames.forEach((f, k) => f.img.classList.toggle('on', k === i));
-      stamp.textContent = fmt.format(frames[i].time);
-      stamp.classList.toggle('latest', i === frames.length - 1);
+      const frame = frames[i];
+      const now = !frame.forecast && (i === frames.length - 1 || frames[i + 1].forecast);
+      stamp.textContent = frame.forecast ? `HRRR ${fmt.format(frame.time)}` : (now ? `Now ${fmt.format(frame.time)}` : fmt.format(frame.time));
+      stamp.classList.toggle('latest', now);
+      stamp.classList.toggle('forecast', frame.forecast);
       const last = i === frames.length - 1;
       i = (i + 1) % frames.length;
-      setTimeout(tick, last ? 2000 : 250);
+      setTimeout(tick, last || now ? 2000 : frame.forecast ? 500 : 250);
     }
 
     load().then(tick).catch((e) => { box.innerHTML = `<div class="err">${e.message}</div>`; });

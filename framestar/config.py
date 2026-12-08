@@ -142,6 +142,7 @@ class RadarSlide(BaseModel):
     type: Literal["radar"]
     map: str
     seconds: int = 20
+    future_hours: int = Field(0, ge=0, le=18, description="Follow the observed hour with this many hours of HRRR forecast")
 
 
 class MountainSlide(BaseModel):
